@@ -1,0 +1,93 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Yeseva+One&family=Manrope:wght@500;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:radial-gradient(circle at 50% 0,#3a2a5c,#120e22 70%) fixed;color:#f3ead7;font:500 14px Manrope,sans-serif;text-align:center;padding:12px}
+h1,h2{font-family:'Yeseva One',serif;font-weight:400;margin:6px}
+#table{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,88px);gap:4px;max-width:420px;margin:auto}
+#mid{grid-area:2/2/4/4;align-self:center}
+.pl{background:none;border:0;color:inherit;font:inherit;padding:0;min-width:0;overflow:hidden}
+.av{width:56px;height:56px;margin:auto;border-radius:50%;border:3px solid #e8c573;background:#2b2247 center/cover;display:grid;place-items:center;font:22px 'Yeseva One'}
+.dead{filter:grayscale(1);opacity:.4}
+.maf .av{border-color:#ff2b4d;animation:glow 1.2s infinite alternate}
+.can .av{border-style:dashed;border-color:#fff}
+.talk .av{box-shadow:0 0 0 5px #5fe0a0}
+@keyframes glow{to{box-shadow:0 0 18px 5px #ff2b4d}}
+@keyframes blink{50%{box-shadow:0 0 22px 12px var(--c)}}
+button.go{font:800 15px Manrope;background:#e8c573;color:#1b1430;border:0;border-radius:30px;padding:12px 26px;margin:6px;cursor:pointer}
+#over{position:fixed;inset:0;background:#0d0a18ee;display:none;place-content:center;justify-items:center;perspective:900px}
+.card{width:240px;height:360px;position:relative;transform-style:preserve-3d;transition:transform .8s;cursor:pointer}
+.card.open{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;border-radius:18px;border:3px solid #e8c573;box-shadow:inset 0 0 0 6px #0005,inset 0 0 0 8px #e8c57399;background:repeating-linear-gradient(45deg,#2b1f4d 0 10px,#231940 10px 20px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}
+.front{transform:rotateY(180deg);background:radial-gradient(circle at 50% 32%,var(--c),#150f26 78%)}
+svg{width:130px;fill:none;stroke:#f6dc99;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+@media(prefers-reduced-motion:reduce){.card{transition:none}.maf .av{animation:none;box-shadow:0 0 14px 4px #ff2b4d}}
+</style></head><body>
+<h2 id="title"></h2><div id="news"></div><div id="table"></div><div id="bar"></div>
+<div id="over"></div>
+<script>
+const tg=Telegram.WebApp;tg.ready();tg.expand();
+const q=new URLSearchParams(location.search),ru=q.get('lang')==='ru';
+const L=(uz,r)=>ru?r:uz;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const icon=p=>`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" stroke-dasharray="2 6"/>${p}</svg>`;
+const R={
+mafia:['#a3142f',L('Mafiya','Мафия'),L('Tinch aholini yo‘q qiling. Sherigingiz bilan bitta nishonni tanlang.','Устраняйте мирных. Выберите с напарником одну цель.'),
+ '<path d="M14 52q36 14 72 0M27 50l6-24q8-7 17 0 9-7 17 0l6 24M30 42q20 7 40 0M35 66q8-7 15 0 7-7 15 0-8 9-15 2-7 7-15-2"/>'],
+cop:['#1c54b2',L('Komissar','Комиссар'),L('Har kecha bitta o‘yinchini tekshiring. Qizil — mafiya, yashil — tinch.','Каждую ночь проверяйте игрока. Красный — мафия, зелёный — мирный.'),
+ '<circle cx="44" cy="44" r="22"/><path d="M60 60l18 18M44 31l4 9 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z"/>'],
+doc:['#0f7d66',L('Doktor','Доктор'),L('Har kecha bir kishini himoya qiling. Ketma-ket bir odamni tanlab bo‘lmaydi.','Защищайте одного за ночь. Нельзя дважды подряд одного и того же.'),
+ '<path d="M50 18l26 10v22q-4 22-26 32-22-10-26-32V28zM50 34v30M35 49h30"/>'],
+town:['#96661a',L('Tinch aholi','Мирный житель'),L('Mafiyani toping va kunduzi unga ovoz bering.','Найдите мафию и проголосуйте против неё днём.'),
+ '<path d="M22 50l28-24 28 24M30 46v32h40V46M44 78V62h12v16"/>']};
+const PH={lobby:L('O‘yinchilar yig‘ilmoqda','Сбор игроков'),night:L('🌙 Shahar uxlamoqda','🌙 Город засыпает'),day:L('☀️ Shahar uyg‘ondi','☀️ Город проснулся'),vote:L('Ovoz berish','Голосование'),end:L('O‘yin tugadi','Игра окончена')};
+const LOG={rules:L('Rolingizni yashirin saqlang. Tun boshlandi.','Храните роль в тайне. Началась ночь.'),killed:L('Tunda halok bo‘ldi: ','Ночью погиб: '),saved:L('Doktor qutqardi, hech kim o‘lmadi','Доктор спас, никто не погиб'),quiet:L('Tun tinch o‘tdi','Ночь прошла спокойно'),tie:L('Ovozlar teng, qayta ovoz bering','Ничья, переголосуйте'),out:L('Shahar chiqarib yubordi: ','Город изгнал: '),noout:L('Hech kim chiqarilmadi','Никто не изгнан')};
+let S,ws,endAt=0,shown=false,seen='',blinkAt=0,bot='';
+let room=q.get('room')||localStorage.getItem('room')||'';
+fetch('config').then(r=>r.json()).then(c=>bot=c.bot);
+function connect(){
+ ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+ ws.onopen=()=>ws.send(JSON.stringify({init:tg.initData,room}));
+ ws.onmessage=e=>{const d=JSON.parse(e.data);
+  if(d.error){localStorage.removeItem('room');room='';news.textContent=L('Xona band. Ilovani qayta oching.','Комната занята. Откройте приложение снова.');ws.onclose=null;return}
+  S=d;room=d.code;localStorage.setItem('room',room);endAt=Date.now()+d.left*1000;draw()};
+ ws.onclose=()=>setTimeout(connect,2000);
+}
+const send=(a,t)=>ws.send(JSON.stringify({a,t}));
+function card(){
+ const me=S.players.find(p=>p.id===S.me),r=R[me.role];if(!r)return;
+ over.style.display='grid';
+ over.innerHTML=`<div class="card" style="--c:${r[0]}"><div class="face"><h1>MAFIA</h1><p>${L('Kartani ochish uchun bosing','Нажмите, чтобы открыть')}</p></div><div class="face front">${icon(r[3])}<h1>${r[1]}</h1><p>${r[2]}</p></div></div><button class="go" onclick="over.style.display='none'">${L('Yopish','Закрыть')}</button>`;
+ over.firstChild.onclick=e=>e.currentTarget.classList.toggle('open');
+}
+function draw(){
+ const n=S.players.length,ring=[[1,1],[1,2],[1,3],[1,4],[2,4],[3,4],[4,4],[4,3],[4,2],[4,1],[3,1],[2,1]];
+ const c=S.check,key=c?c[2]+c[0]:'';
+ if(c&&c[2]===S.night&&key!==seen){seen=key;blinkAt=Date.now()}
+ const age=(Date.now()-blinkAt)/1000,mates=Object.values(S.mate);
+ table.innerHTML=S.players.map((p,i)=>{
+  const [row,col]=ring[Math.floor(i*12/Math.max(n,1))];
+  const cls=[p.alive?'':'dead',p.role==='mafia'?'maf':'',S.targets.includes(p.id)?'can':'',S.speaker===p.id?'talk':''].join(' ');
+  const bl=c&&c[0]===p.id&&age<2.4?`animation:blink .6s 4 ${-age}s;--c:${c[1]?'#ff2b4d':'#3dff8b'};`:'';
+  const img=/^https:\/\//.test(p.photo)?`background-image:url('${esc(p.photo)}')`:'';
+  return `<button class="pl ${cls}" style="grid-area:${row}/${col}" data-id="${esc(p.id)}"><div class="av" style="${bl}${img}">${img?'':esc(p.name[0]||'?')}</div>${esc(p.name)}${mates.includes(p.id)?' 🎯':''}${p.role&&S.phase==='end'?`<br><small>${R[p.role][1]} ${p.stat?p.stat[1]+'/'+p.stat[0]:''}</small>`:''}</button>`}).join('')+'<div id="mid"></div>';
+ table.querySelectorAll('.can').forEach(b=>b.onclick=()=>{send('pick',b.dataset.id);tg.HapticFeedback?.impactOccurred('medium')});
+ title.textContent=PH[S.phase];
+ news.textContent=S.log.map(([k,name])=>LOG[k]+(name||'')).join(' ')+(S.targets.length?' '+L('Avatarni tanlang.','Выберите игрока.'):'');
+ let h='';const host=S.me===S.host;
+ if(S.phase==='lobby'){h=`<p>${n}/12, ${L('kamida 6 kishi','минимум 6')}</p><button class="go" id="inv">${L('Do‘stlarni taklif qilish','Пригласить друзей')}</button>`;
+  if(host&&n>=6)h+=`<button class="go" onclick="send('start')">${L('O‘yinni boshlash','Начать игру')}</button>`}
+ else if(S.phase!=='end'){h=`<button class="go" onclick="card()">${L('Mening kartam','Моя карта')}</button>`;
+  if(S.speaker===S.me)h+=`<button class="go" onclick="send('skip')">${L('Nutqni tugatish','Закончить речь')}</button>`}
+ else{h=`<h1>🏆 ${S.win==='mafia'?L('Mafiya g‘olib','Победила мафия'):L('Tinch aholi g‘olib','Победили мирные')}</h1>`;
+  if(host)h+=`<button class="go" onclick="send('again')">🔄 ${L('Qayta o‘ynash','Играть снова')}</button>`;
+  [L('📢 Kanalga obuna bo‘lish','📢 Подписаться на канал'),L('▶️ YouTube kanalimiz','▶️ Наш YouTube')].forEach((t,i)=>{if(S.links[i])h+=`<button class="go" onclick="tg.openLink('${esc(S.links[i])}')">${t}</button>`})}
+ bar.innerHTML=h;
+ if(window.inv)inv.onclick=()=>tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(`https://t.me/${bot}?start=${S.code}`)}`);
+ if(S.phase==='lobby'){shown=false;seen=''}else if(!shown&&S.phase!=='end'){shown=true;card()}
+ tick();
+}
+function tick(){if(!S)return;const m=document.getElementById('mid');if(m)m.innerHTML=endAt>Date.now()&&S.phase!=='lobby'?`<h1>${Math.ceil((endAt-Date.now())/1000)}</h1>`:'<h1>🎩</h1>'}
+setInterval(tick,500);connect();
+</script></body></html>
